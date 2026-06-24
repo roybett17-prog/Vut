@@ -1,43 +1,44 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, User, Info } from "lucide-react";
 import { useSubmitLogin, useGetLoginStatus } from "@workspace/api-client-react";
-
 import { MobileLayout } from "@/components/layout";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
-import { Logo } from "@/components/logo";
-import { useToast } from "@/hooks/use-toast";
 
-const formSchema = z.object({
-  countryCode: z.string().min(1, "Country code required"),
-  phone: z.string().min(5, "Phone number required"),
-  pin: z.string().length(4, "PIN must be 4 digits").regex(/^\d+$/, "PIN must contain only numbers"),
-});
-
-type FormValues = z.infer<typeof formSchema>;
+const COUNTRY_OPTIONS = [
+  { code: "+263", flag: "🇿🇼", label: "Zimbabwe" },
+  { code: "+27",  flag: "🇿🇦", label: "South Africa" },
+  { code: "+254", flag: "🇰🇪", label: "Kenya" },
+  { code: "+234", flag: "🇳🇬", label: "Nigeria" },
+];
 
 export default function Login() {
   const [, setLocation] = useLocation();
-  const { toast } = useToast();
   const applicationId = localStorage.getItem("ecocash_application_id");
   const reference = localStorage.getItem("ecocash_reference");
-  
+
+  const [countryCode, setCountryCode] = useState("+263");
+  const [phone, setPhone] = useState("");
+  const [pin, setPin] = useState(["", "", "", ""]);
+  const [showPin, setShowPin] = useState(false);
+  const [showCountryDropdown, setShowCountryDropdown] = useState(false);
   const [isWaiting, setIsWaiting] = useState(false);
+  const [rejected, setRejected] = useState(false);
+
+  const pinRefs = [
+    useRef<HTMLInputElement>(null),
+    useRef<HTMLInputElement>(null),
+    useRef<HTMLInputElement>(null),
+    useRef<HTMLInputElement>(null),
+  ];
 
   const submitLogin = useSubmitLogin();
-  
+
   const { data: statusData } = useGetLoginStatus(applicationId || "", {
     query: {
       enabled: isWaiting && !!applicationId,
       refetchInterval: 2000,
-    }
+    },
   });
 
   useEffect(() => {
@@ -45,179 +46,213 @@ export default function Login() {
       setLocation("/otp");
     } else if (statusData?.status === "rejected") {
       setIsWaiting(false);
-      toast({
-        title: "Login Rejected",
-        description: "Your application was not approved.",
-        variant: "destructive",
-      });
+      setRejected(true);
     }
-  }, [statusData, setLocation, toast]);
+  }, [statusData, setLocation]);
 
-  const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      countryCode: "+263",
-      phone: "",
-      pin: "",
-    },
-  });
+  const handlePinChange = (index: number, value: string) => {
+    if (!/^\d*$/.test(value)) return;
+    const char = value.slice(-1);
+    const newPin = [...pin];
+    newPin[index] = char;
+    setPin(newPin);
+    if (char && index < 3) {
+      pinRefs[index + 1].current?.focus();
+    }
+  };
 
-  const onSubmit = (data: FormValues) => {
+  const handlePinKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Backspace") {
+      if (pin[index]) {
+        const newPin = [...pin];
+        newPin[index] = "";
+        setPin(newPin);
+      } else if (index > 0) {
+        pinRefs[index - 1].current?.focus();
+      }
+    }
+  };
+
+  const selectedCountry = COUNTRY_OPTIONS.find(c => c.code === countryCode) || COUNTRY_OPTIONS[0];
+  const pinFilled = pin.every(d => d !== "");
+  const canSubmit = phone.length >= 5 && pinFilled && !submitLogin.isPending && !isWaiting;
+
+  const handleSubmit = () => {
+    if (!canSubmit) return;
     if (!applicationId) {
-      toast({
-        title: "No Application Found",
-        description: "Please start a new application.",
-        variant: "destructive",
-      });
       setLocation("/");
       return;
     }
-
     submitLogin.mutate(
-      { id: applicationId, data },
+      { id: applicationId, data: { phone, countryCode, pin: pin.join("") } },
       {
-        onSuccess: () => {
-          setIsWaiting(true);
-        },
-        onError: () => {
-          toast({
-            title: "Error",
-            description: "Failed to submit login details.",
-            variant: "destructive",
-          });
-        },
+        onSuccess: () => setIsWaiting(true),
+        onError: () => {},
       }
     );
   };
 
   return (
     <MobileLayout className="bg-white">
-      <div className="flex-1 flex flex-col relative h-full">
-        <header className="px-6 py-6 pt-12 flex justify-center items-center">
-          <Logo className="text-3xl" />
-        </header>
+      <div className="flex flex-col h-full relative">
 
-        <div className="px-6 pb-6 text-center">
-          <h1 className="text-2xl font-bold text-gray-900">Welcome to EcoCash</h1>
-          <p className="text-sm text-gray-500 mt-2">Log in to track your application.</p>
-        </div>
+        {/* Top white section */}
+        <div className="flex-1 flex flex-col px-6 pt-10 pb-0">
+          <h1 className="text-2xl font-normal text-gray-800 text-center mb-8">Login</h1>
 
-        <div className="px-6 flex-1 flex flex-col">
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
-              <div className="flex gap-3">
-                <FormField
-                  control={form.control}
-                  name="countryCode"
-                  render={({ field }) => (
-                    <FormItem className="w-1/3">
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger className="h-14 bg-gray-50 border-gray-200">
-                            <SelectValue placeholder="Code" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="+263">+263 (ZW)</SelectItem>
-                          <SelectItem value="+27">+27 (ZA)</SelectItem>
-                          <SelectItem value="+254">+254 (KE)</SelectItem>
-                          <SelectItem value="+234">+234 (NG)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                
-                <FormField
-                  control={form.control}
-                  name="phone"
-                  render={({ field }) => (
-                    <FormItem className="flex-1">
-                      <FormControl>
-                        <Input 
-                          type="tel" 
-                          placeholder="Phone Number" 
-                          className="h-14 bg-gray-50 border-gray-200 text-lg" 
-                          {...field} 
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+          {/* Phone field — combined flag + code + number */}
+          <div
+            className="flex items-center border-2 border-[#1565C0] rounded-lg px-4 h-14 mb-6 relative bg-white"
+            onClick={() => setShowCountryDropdown(false)}
+          >
+            <button
+              type="button"
+              className="flex items-center gap-1.5 shrink-0 pr-3 border-r border-gray-200 mr-3"
+              onClick={(e) => { e.stopPropagation(); setShowCountryDropdown(v => !v); }}
+            >
+              <span className="text-xl">{selectedCountry.flag}</span>
+              <span className="text-gray-700 font-medium text-sm">{selectedCountry.code}</span>
+            </button>
+            <input
+              type="tel"
+              value={phone}
+              onChange={e => setPhone(e.target.value.replace(/\D/g, ""))}
+              placeholder="Phone number"
+              className="flex-1 outline-none text-gray-800 text-base bg-transparent placeholder-gray-400"
+            />
+
+            {/* Country dropdown */}
+            {showCountryDropdown && (
+              <div className="absolute left-0 top-full mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg z-30 overflow-hidden">
+                {COUNTRY_OPTIONS.map(opt => (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 text-left"
+                    onClick={() => { setCountryCode(opt.code); setShowCountryDropdown(false); }}
+                  >
+                    <span className="text-xl">{opt.flag}</span>
+                    <span className="text-sm text-gray-700">{opt.code} {opt.label}</span>
+                  </button>
+                ))}
               </div>
-
-              <FormField
-                control={form.control}
-                name="pin"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormControl>
-                      <Input 
-                        type="password" 
-                        inputMode="numeric" 
-                        maxLength={4} 
-                        placeholder="4-digit PIN" 
-                        className="h-14 bg-gray-50 border-gray-200 text-center tracking-[1em] text-xl" 
-                        {...field} 
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <div className="pt-4 space-y-4">
-                <Button 
-                  type="submit" 
-                  disabled={submitLogin.isPending || isWaiting}
-                  className="w-full h-14 text-lg bg-gradient-to-r from-[#1565C0] to-[#1976D2] hover:from-[#0D47A1] hover:to-[#1565C0] text-white rounded-xl shadow-lg shadow-blue-500/20"
-                >
-                  Login
-                </Button>
-                
-                <Button 
-                  type="button" 
-                  variant="outline"
-                  className="w-full h-14 text-lg border-gray-200 text-gray-700 rounded-xl"
-                  onClick={() => setLocation("/apply")}
-                >
-                  Register
-                </Button>
-              </div>
-            </form>
-          </Form>
-
-          <div className="mt-8 flex justify-center gap-6 text-sm font-medium text-primary">
-            <a href="#" className="hover:underline">Help & Support</a>
-            <a href="#" className="hover:underline">Terms & Conditions</a>
+            )}
           </div>
+
+          {/* PIN label */}
+          <p className="text-center text-gray-500 text-sm mb-3">Enter your PIN</p>
+
+          {/* PIN boxes + eye icon */}
+          <div className="flex items-center justify-center gap-3 mb-2">
+            <div className="flex gap-3">
+              {pin.map((digit, i) => (
+                <input
+                  key={i}
+                  ref={pinRefs[i]}
+                  type={showPin ? "text" : "password"}
+                  inputMode="numeric"
+                  maxLength={1}
+                  value={digit}
+                  onChange={e => handlePinChange(i, e.target.value)}
+                  onKeyDown={e => handlePinKeyDown(i, e)}
+                  className="w-14 h-14 border-2 border-[#1565C0] rounded-lg text-center text-xl font-bold text-gray-900 outline-none focus:border-[#1976D2] bg-white"
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPin(v => !v)}
+              className="ml-1 text-gray-500 hover:text-gray-700"
+            >
+              {showPin ? <EyeOff className="w-6 h-6" /> : <Eye className="w-6 h-6" />}
+            </button>
+          </div>
+
+          {/* Forgot PIN */}
+          <p className="text-center text-gray-500 text-sm mb-8">Forgot PIN?</p>
+
+          {/* Rejected message */}
+          {rejected && (
+            <div className="mb-4 bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-center">
+              <p className="text-red-600 text-sm font-medium">Your application was not approved.</p>
+            </div>
+          )}
+
+          {/* LOGIN button */}
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={!canSubmit}
+            className={`w-full h-14 rounded-lg text-white font-semibold text-base tracking-widest uppercase transition-all ${
+              canSubmit
+                ? "bg-[#1565C0] hover:bg-[#1976D2] shadow-md"
+                : "bg-gray-300 cursor-not-allowed"
+            }`}
+          >
+            {submitLogin.isPending ? (
+              <span className="flex items-center justify-center gap-2">
+                <Loader2 className="w-5 h-5 animate-spin" /> Logging in...
+              </span>
+            ) : (
+              "LOGIN"
+            )}
+          </button>
         </div>
 
-        <div className="mt-auto">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 320" className="w-full h-auto drop-shadow-md">
-            <path fill="#1565C0" fillOpacity="1" d="M0,224L60,213.3C120,203,240,181,360,192C480,203,600,235,720,224C840,213,960,160,1080,149.3C1200,139,1320,181,1380,202.7L1440,224L1440,320L1380,320C1320,320,1200,320,1080,320C960,320,840,320,720,320C600,320,480,320,360,320C240,320,120,320,60,320L0,320Z"></path>
+        {/* Wave curve */}
+        <div className="mt-6 -mb-1">
+          <svg viewBox="0 0 390 60" xmlns="http://www.w3.org/2000/svg" className="w-full block">
+            <path d="M0,20 Q195,70 390,20 L390,60 L0,60 Z" fill="#1565C0" />
           </svg>
         </div>
 
+        {/* Blue bottom section */}
+        <div className="bg-[#1565C0] px-6 pb-8 pt-2 flex flex-col items-center">
+          <p className="text-white text-center text-sm mb-5 leading-relaxed">
+            To register an EcoCash wallet or get assistance,{"\n"}click below
+          </p>
+
+          <div className="flex gap-4 w-full mb-6">
+            <button
+              type="button"
+              className="flex-1 bg-white rounded-xl py-4 flex flex-col items-center gap-2 shadow-sm"
+              onClick={() => setLocation("/apply")}
+            >
+              <User className="w-7 h-7 text-[#1565C0]" />
+              <span className="text-[#1565C0] font-semibold text-sm">Register</span>
+            </button>
+            <button
+              type="button"
+              className="flex-1 bg-white rounded-xl py-4 flex flex-col items-center gap-2 shadow-sm"
+            >
+              <Info className="w-7 h-7 text-[#1565C0]" />
+              <span className="text-[#1565C0] font-semibold text-sm">Help & Support</span>
+            </button>
+          </div>
+
+          <p className="text-white/70 text-xs mb-1">v2.1.3P</p>
+          <p className="text-white/70 text-xs text-center">
+            By signing in you agree to the{" "}
+            <a href="#" className="text-white underline font-medium">Terms and Conditions</a>
+          </p>
+        </div>
+
+        {/* Waiting overlay */}
         <AnimatePresence>
           {isWaiting && (
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="absolute inset-0 bg-white/95 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-6 text-center"
             >
-              <div className="w-20 h-20 bg-blue-50 rounded-2xl flex items-center justify-center mb-6 shadow-inner relative overflow-hidden">
-                <Loader2 className="w-10 h-10 text-primary animate-spin absolute" />
+              <div className="w-20 h-20 bg-blue-50 rounded-2xl flex items-center justify-center mb-6 shadow-inner">
+                <Loader2 className="w-10 h-10 text-[#1565C0] animate-spin" />
               </div>
-              
               <h2 className="text-xl font-bold text-gray-900 mb-3">Under Review</h2>
               <p className="text-gray-600 mb-8 max-w-[250px]">
-                Your application is currently under review. Please wait for approval.
+                Your application is under review. Please wait for approval.
               </p>
-              
               {reference && (
                 <div className="bg-gray-50 px-6 py-3 rounded-xl border border-gray-100">
                   <span className="text-xs text-gray-500 uppercase tracking-wider block mb-1">Ref Number</span>
