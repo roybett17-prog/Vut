@@ -1,22 +1,28 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: EcoCash Loan Application API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: applications
+    description: Loan application management
+  - name: auth
+    description: EcoCash login and verification
+  - name: otp
+    description: OTP verification
+  - name: telegram
+    description: Telegram webhook callbacks
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +30,195 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /applications:
+    post:
+      operationId: createApplication
+      tags: [applications]
+      summary: Submit a new loan application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplicationInput"
+      responses:
+        "201":
+          description: Application created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Application"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /applications/{id}:
+    get:
+      operationId: getApplication
+      tags: [applications]
+      summary: Get application by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Application found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Application"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /applications/{id}/status:
+    get:
+      operationId: getApplicationStatus
+      tags: [applications]
+      summary: Poll application approval status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+
+  /applications/{id}/login:
+    post:
+      operationId: submitLogin
+      tags: [auth]
+      summary: Submit EcoCash phone and PIN login
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Login submitted, pending admin approval
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /applications/{id}/login-status:
+    get:
+      operationId: getLoginStatus
+      tags: [auth]
+      summary: Poll login approval status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Login status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+
+  /applications/{id}/otp:
+    post:
+      operationId: submitOtp
+      tags: [otp]
+      summary: Submit OTP code for verification
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpInput"
+      responses:
+        "200":
+          description: OTP submitted, pending admin verification
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /applications/{id}/otp-status:
+    get:
+      operationId: getOtpStatus
+      tags: [otp]
+      summary: Poll OTP verification status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OTP status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+
+  /telegram/callback:
+    post:
+      operationId: telegramCallback
+      tags: [telegram]
+      summary: Telegram bot webhook callback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TelegramUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +229,144 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    ApplicationInput:
+      type: object
+      required:
+        - loanType
+        - loanAmount
+        - loanTerm
+        - purpose
+        - firstName
+        - lastName
+        - phone
+        - employmentStatus
+        - monthlyIncome
+      properties:
+        loanType:
+          type: string
+        loanAmount:
+          type: number
+        loanTerm:
+          type: integer
+        purpose:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phone:
+          type: string
+        employmentStatus:
+          type: string
+        monthlyIncome:
+          type: number
+
+    Application:
+      type: object
+      required:
+        - id
+        - referenceNumber
+        - loanType
+        - loanAmount
+        - loanTerm
+        - purpose
+        - firstName
+        - lastName
+        - phone
+        - employmentStatus
+        - monthlyIncome
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+        referenceNumber:
+          type: string
+        loanType:
+          type: string
+        loanAmount:
+          type: number
+        loanTerm:
+          type: integer
+        purpose:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phone:
+          type: string
+        employmentStatus:
+          type: string
+        monthlyIncome:
+          type: number
+        status:
+          type: string
+        loginStatus:
+          type: ["string", "null"]
+        otpStatus:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    StatusResponse:
+      type: object
+      required:
+        - status
+        - applicationId
+      properties:
+        status:
+          type: string
+        applicationId:
+          type: string
+        message:
+          type: ["string", "null"]
+        referenceNumber:
+          type: ["string", "null"]
+
+    LoginInput:
+      type: object
+      required:
+        - phone
+        - countryCode
+        - pin
+      properties:
+        phone:
+          type: string
+        countryCode:
+          type: string
+        pin:
+          type: string
+
+    OtpInput:
+      type: object
+      required:
+        - otp
+      properties:
+        otp:
+          type: string
+
+    TelegramUpdate:
+      type: object
+      properties:
+        update_id:
+          type: integer
+        callback_query:
+          type: object
+          properties:
+            id:
+              type: string
+            data:
+              type: string
+            message:
+              type: object
+      required:
+        - update_id
