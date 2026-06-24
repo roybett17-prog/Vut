@@ -1,15 +1,17 @@
 services:
   - type: web
-    name: ecocash-api
+    name: ecocash
     runtime: node
     plan: free
-    buildCommand: |
+    region: oregon
+    buildCommand: >
       npm install -g pnpm &&
       pnpm install --frozen-lockfile &&
       pnpm --filter @workspace/db run push &&
       pnpm --filter @workspace/api-server run build &&
-      pnpm --filter @workspace/ecocash run build
+      PORT=5173 BASE_PATH=/ pnpm --filter @workspace/ecocash run build
     startCommand: pnpm --filter @workspace/api-server run start
+    healthCheckPath: /api/healthz
     envVars:
       - key: NODE_ENV
         value: production
@@ -25,17 +27,14 @@ services:
         sync: false
       - key: SESSION_SECRET
         generateValue: true
-    staticPublishPath: artifacts/ecocash/dist/public
-    routes:
-      - type: rewrite
-        source: /api/*
-        destination: /api/*
-      - type: rewrite
-        source: /*
-        destination: /index.html
+      - key: JWT_SECRET
+        generateValue: true
+      - key: APP_URL
+        sync: false
 
 databases:
   - name: ecocash-db
     plan: free
+    region: oregon
     databaseName: ecocash
     user: ecocash_user

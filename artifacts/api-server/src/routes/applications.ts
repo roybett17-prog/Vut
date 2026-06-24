@@ -324,6 +324,12 @@ router.post("/:id/otp", async (req, res) => {
       return;
     }
 
+    // Guard: only accept OTP if login was approved
+    if (!["login_approved", "otp_pending", "otp_rejected"].includes(app.status)) {
+      res.status(403).json({ error: "Login must be approved before submitting OTP" });
+      return;
+    }
+
     const otpId = uuidv4();
 
     await db.insert(otpVerificationsTable).values({
